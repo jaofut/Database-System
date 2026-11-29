@@ -64,7 +64,10 @@ def executa_sessao(sessao, entrada=input, saida=print):
         while sessao.ativa:
             try:
                 linha = entrada(PROMPT)
-            except EOFError:
+            except (EOFError, KeyboardInterrupt):
+                break
+            if linha.strip().rstrip(";").strip().upper() in ("EXIT", "QUIT"):
+                saida("Sessão encerrada.")
                 break
             try:
                 resposta = executa_comando(sessao, linha)
