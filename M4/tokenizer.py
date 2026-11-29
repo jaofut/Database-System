@@ -1,7 +1,8 @@
 class tokenizer:
     def tokeniza(sql):
         PALAVRAS = ["CREATE" , "INSERT" , "UPDATE" , "DELETE", "TRUNCATE" , "INTO" , "FROM" , "TABLE",
-                    "WHERE" , "DROP" , "AND" , "OR" , "SELECT", "INT" , "CHAR", "VALUES" ]
+                    "WHERE" , "DROP" , "AND" , "OR" , "SELECT", "INT" , "CHAR", "VALUES",
+                    "ORDER", "BY", "ASC", "DESC", "GROUP", "COUNT", "SUM"]
         tokens= []
         i = 0
         while i < len(sql):

@@ -46,10 +46,14 @@ def confere_insert(catalogo, arvore):
 
 def confere_select(catalogo, arvore):
     primeira, esquema = catalogo.busca(arvore["tabela"])
-    if arvore["colunas"] == ["*"]:
+    itens = arvore["colunas"]
+    if itens == ["*"] or itens == [{"tipo": "asterisco"}]:
         projecao = list(range(len(esquema.colunas)))
     else:
-        projecao = [esquema.posicao(nome) for nome in arvore["colunas"]]
+        projecao = [
+            esquema.posicao(item["nome"] if isinstance(item, dict) else item)
+            for item in itens
+        ]
     filtro = None
     if arvore["where"] is not None:
         nome, valor = arvore["where"]

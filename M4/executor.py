@@ -2,8 +2,8 @@ from cache import Cache
 from pager_indice import PagerIndice
 from parser import analisa
 from catalogo import (Catalogo, ASSINATURA, PAGINA_ASSINATURA, PAGINA_CATALOGO,
-                      ESQUEMA_CATALOGO, aloca_pagina, total_paginas, le_registros,
-                      grava_registro)
+                      ESQUEMA_CATALOGO, TAMANHO_PAGINA, aloca_pagina, total_paginas,
+                      le_registros, grava_registro)
 import semantica
 
 class Resultado:
@@ -16,7 +16,10 @@ class Resultado:
     def __str__(self):
         if self.colunas is None:
             return self.mensagem
-        tabela = [self.colunas] + [[str(v) for v in linha] for linha in self.linhas]
+        tabela = [self.colunas] + [
+            ["NULL" if v is None else str(v) for v in linha]
+            for linha in self.linhas
+        ]
         larguras = [max(len(l[i]) for l in tabela) for i in range(len(self.colunas))]
         fmt = lambda l: " | ".join(c.ljust(w) for c, w in zip(l, larguras)).rstrip()
         saida = [fmt(tabela[0]), "-+-".join("-" * w for w in larguras)]
@@ -26,9 +29,14 @@ class Resultado:
 
 
 class MiniDB:
-    def __init__(self, caminho, capacidade=16):
+    def __init__(self, caminho, capacidade=16, limite_ordenacao_bytes=None):
         self.pager = PagerIndice(caminho)
         self.cache = Cache(self.pager, capacidade)
+        self.limite_ordenacao_bytes = (
+            capacidade * TAMANHO_PAGINA
+            if limite_ordenacao_bytes is None
+            else limite_ordenacao_bytes
+        )
         if total_paginas(self.pager) == 0:
             self._cria_arquivo()
         elif self.cache_le_assinatura() != ASSINATURA:

@@ -65,14 +65,46 @@ class Parser:
         self.espera("SIMBOLO", ")")
         return (nome, "CHAR", n)
     
+    def _agregacao(self):
+        _, funcao = self.olha()
+        self.i += 1
+        self.espera("SIMBOLO", "(")
+        if self.aceita("SIMBOLO", "*"):
+            if funcao == "SUM":
+                raise ErroSintatico("SUM não aceita '*'")
+            alvo = "*"
+        else:
+            alvo = self.espera("NOME")
+        self.espera("SIMBOLO", ")")
+        return {"tipo": "agregacao", "funcao": funcao, "alvo": alvo}
+
+    def _item_projecao(self):
+        t, v = self.olha()
+        if t == "PALAVRA" and v in ("COUNT", "SUM"):
+            return self._agregacao()
+        return {"tipo": "coluna", "nome": self.espera("NOME")}
+
+    def _criterio_ordenacao(self):
+        t, v = self.olha()
+        if t == "PALAVRA" and v in ("COUNT", "SUM"):
+            alvo = self._agregacao()
+        else:
+            alvo = {"tipo": "coluna", "nome": self.espera("NOME")}
+        direcao = "ASC"
+        if self.aceita("PALAVRA", "ASC"):
+            direcao = "ASC"
+        elif self.aceita("PALAVRA", "DESC"):
+            direcao = "DESC"
+        return {"alvo": alvo, "direcao": direcao}
+
     def select(self):
         self.espera("PALAVRA", "SELECT")
         if self.aceita("SIMBOLO", "*"):
-            colunas = ["*"]
+            colunas = [{"tipo": "asterisco"}]
         else:
-            colunas = [self.espera("NOME")]
+            colunas = [self._item_projecao()]
             while self.aceita("SIMBOLO", ","):
-                colunas.append(self.espera("NOME"))
+                colunas.append(self._item_projecao())
         self.espera("PALAVRA", "FROM")
         tabela = self.espera("NOME")
         where = None
@@ -80,7 +112,26 @@ class Parser:
             coluna = self.espera("NOME")
             self.espera("SIMBOLO", "=")
             where = (coluna, self.valor())
-        return {"op": "SELECT", "colunas": colunas, "tabela": tabela, "where": where}
+        group_by = None
+        if self.aceita("PALAVRA", "GROUP"):
+            self.espera("PALAVRA", "BY")
+            group_by = [self.espera("NOME")]
+            while self.aceita("SIMBOLO", ","):
+                group_by.append(self.espera("NOME"))
+        order_by = None
+        if self.aceita("PALAVRA", "ORDER"):
+            self.espera("PALAVRA", "BY")
+            order_by = [self._criterio_ordenacao()]
+            while self.aceita("SIMBOLO", ","):
+                order_by.append(self._criterio_ordenacao())
+        return {
+            "op": "SELECT",
+            "colunas": colunas,
+            "tabela": tabela,
+            "where": where,
+            "group_by": group_by,
+            "order_by": order_by,
+        }
     def insert(self):
         self.espera("PALAVRA", "INSERT")
         self.espera("PALAVRA", "INTO")
