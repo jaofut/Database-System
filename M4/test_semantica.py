@@ -104,6 +104,24 @@ class TestSemanticaSelect(BaseBanco):
         self.erro("SELECT * FROM aluno WHERE id = 'um'", "coluna id é INT")
         self.erro("SELECT * FROM aluno WHERE nome = 1", "coluna nome é CHAR(20)")
 
+    def test_sum_em_coluna_char_falha(self):
+        self.erro("SELECT SUM(nome) FROM aluno", "SUM só aceita coluna INT")
+
+    def test_misturar_coluna_e_agregacao_sem_group_by_falha(self):
+        self.erro("SELECT nome, COUNT(*) FROM aluno", "exige GROUP BY")
+
+    def test_select_asterisco_com_group_by_falha(self):
+        self.erro("SELECT * FROM aluno GROUP BY nome", "SELECT *")
+
+    def test_coluna_nao_agregada_fora_do_group_by_falha(self):
+        self.erro("SELECT id, nome, COUNT(*) FROM aluno GROUP BY nome", "deve estar no GROUP BY")
+
+    def test_order_by_fora_do_group_by_falha(self):
+        self.erro("SELECT nome, COUNT(*) FROM aluno GROUP BY nome ORDER BY id", "deve estar no GROUP BY")
+
+    def test_order_by_com_agregacao_sem_agrupamento_falha(self):
+        self.erro("SELECT nome FROM aluno ORDER BY COUNT(*)", "exige agrupamento")
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)
