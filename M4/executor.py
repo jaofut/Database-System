@@ -4,7 +4,32 @@ from parser import analisa
 from catalogo import (Catalogo, ASSINATURA, PAGINA_ASSINATURA, PAGINA_CATALOGO,
                       ESQUEMA_CATALOGO, TAMANHO_PAGINA, aloca_pagina, total_paginas,
                       le_registros, grava_registro)
+from ordenacao_externa import OrdenadorExterno
 import semantica
+
+class AcumuladorGrupo:
+    def __init__(self):
+        self.contagem_linhas = 0
+        self.contagens_colunas = {}
+        self.somas_colunas = {}
+
+    def adiciona(self, linha, agregacoes):
+        self.contagem_linhas += 1
+        for funcao, pos, _ in agregacoes:
+            if funcao == "COUNT" and pos is not None:
+                if linha[pos] is not None:
+                    self.contagens_colunas[pos] = self.contagens_colunas.get(pos, 0) + 1
+            elif funcao == "SUM":
+                val = linha[pos]
+                if val is not None:
+                    atual = self.somas_colunas.get(pos)
+                    self.somas_colunas[pos] = val if atual is None else atual + val
+
+    def valor(self, funcao, pos):
+        if funcao == "COUNT":
+            return self.contagem_linhas if pos is None else self.contagens_colunas.get(pos, 0)
+        return self.somas_colunas.get(pos)
+
 
 class Resultado:
 
@@ -69,13 +94,44 @@ class MiniDB:
             grava_registro(self.cache, self.pager, primeira, esquema, arvore["valores"])  
             return Resultado("OK 1")
         if arvore["op"] == "SELECT":
-            primeira, esquema, projecao, filtro = semantica.confere_select(self.catalogo, arvore)
-            linhas = []
-            for linha in le_registros(self.cache, primeira, esquema):     
-                if filtro is None or linha[filtro[0]] == filtro[1]:      
-                    linhas.append(tuple(linha[i] for i in projecao))
-            nomes = [esquema.colunas[i][0] for i in projecao]
-            return Resultado(colunas=nomes, linhas=linhas)
+            plano = semantica.confere_select(self.catalogo, arvore)
+            registros = (
+                linha
+                for linha in le_registros(self.cache, plano.primeira, plano.esquema)
+                if plano.filtro is None or linha[plano.filtro[0]] == plano.filtro[1]
+            )
+            if plano.modo_agregado:
+                registros = self._executa_agregacao(registros, plano)
+            if plano.order_by is not None:
+                max_ways = max(2, self.cache.cap - 1)
+                ordenador = OrdenadorExterno(
+                    plano.order_by,
+                    limite_bytes=self.limite_ordenacao_bytes,
+                    max_merge_ways=max_ways,
+                )
+                registros = ordenador.ordena(registros)
+            linhas = [tuple(linha[i] for i in plano.projecao) for linha in registros]
+            return Resultado(colunas=plano.nomes_colunas, linhas=linhas)
+
+    def _executa_agregacao(self, registros, plano):
+        grupos = {}
+        indices_grupo = plano.group_by_indices or []
+        for linha in registros:
+            chave = tuple(linha[i] for i in indices_grupo)
+            acc = grupos.get(chave)
+            if acc is None:
+                acc = AcumuladorGrupo()
+                grupos[chave] = acc
+            acc.adiciona(linha, plano.agregacoes)
+
+        if not grupos and not indices_grupo:
+            grupos[()] = AcumuladorGrupo()
+
+        for chave, acc in grupos.items():
+            valores_agreg = tuple(
+                acc.valor(funcao, pos) for funcao, pos, _ in plano.agregacoes
+            )
+            yield chave + valores_agreg
 
     def descarrega(self):
         self.cache.descarrega()
